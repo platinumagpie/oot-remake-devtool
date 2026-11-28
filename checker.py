@@ -67,7 +67,8 @@ def read_status(path=None, log=None):
         if not isinstance(raw, dict):
             raise ValueError('not a JSON object')
     except FileNotFoundError:
-        out['_error'] = '%s not found: is %s set up? (Desktop\\lichii-checker\\LichiiChecker)' % (path, TRAY_NAME)
+        # v0.9.0: the tray app is optional (it only tracks build updates); a missing one is not an error
+        out['_missing'] = True
         raw = None
     except Exception as e:
         # the tray app may be rewriting the file right now: keep the last good read
@@ -95,7 +96,9 @@ def read_status(path=None, log=None):
             r = out.get(src['name'])
             line = ('[builds] %s (from %s): installed %s, latest %s, %s' % (
                 src['label'], TRAY_NAME, r['tag'] or '?', r['latest_tag'] or '?', r['result'] or 'no result yet')
-                if r else '[builds] %s: %s' % (src['label'], out['_error'] or 'not in state.json'))
+                if r else '[builds] %s: %s' % (src['label'], out['_error'] or (
+                    '%s tray app not installed (optional, only for build update checks)' % TRAY_NAME
+                    if out.get('_missing') else 'not in state.json')))
             if _last_logged.get(src['name']) != line:     # log changes only, not every re-read
                 _last_logged[src['name']] = line
                 log(line)
@@ -107,6 +110,8 @@ def summary(st):
     rows = [(src['label'], st.get(src['name'])) for src in SOURCES]
     rows = [(l, r) for l, r in rows if r]
     if not rows:
+        if st.get('_missing'):
+            return 'unknown', 'no %s app (optional)' % TRAY_NAME
         if st.get('_error'):
             return 'error', st['_error']
         return 'unknown', 'no build state'
@@ -127,7 +132,7 @@ def summary(st):
 def row_text(src, r):
     """One Session-tab line for a source."""
     if not r:
-        return 'not in %s state.json' % TRAY_NAME
+        return 'optional: %s app not installed' % TRAY_NAME
     if r['missing']:
         return 'not set up in %s' % TRAY_NAME
     k = r['kind']

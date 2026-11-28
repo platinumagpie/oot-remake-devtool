@@ -92,14 +92,14 @@ def build_lists(rf, romfs, log=None):
             tr = v.get('Trans')
             warps.append([banc, name, [float(_v(x)) for x in tr] if tr else None])
     items = []
-    c = sorted(glob.glob(os.path.join(romfs, 'RSDB', 'PouchActorInfo.Product.*.rstbl.byml.zs')))
+    c = sorted(glob.glob(os.path.join(glob.escape(romfs), 'RSDB', 'PouchActorInfo.Product.*.rstbl.byml.zs')))
     if c:
         for row in byml.Byml(rf.read(os.path.relpath(c[-1], romfs).replace(os.sep, '/'))).tree():
             items.append([_v(row['__RowId']), _v(row.get('PouchCategory', byml.Val(byml.T_STR, ''))),
                           _v(row.get('PouchTabCategory', byml.Val(byml.T_STR, '')))])
     items.sort()
     events = []
-    c = sorted(glob.glob(os.path.join(romfs, 'RSDB', 'EventSetting.Product.*.rstbl.byml.zs')))
+    c = sorted(glob.glob(os.path.join(glob.escape(romfs), 'RSDB', 'EventSetting.Product.*.rstbl.byml.zs')))
     for row in byml.Byml(rf.read(os.path.relpath(c[-1], romfs).replace(os.sep, '/'))).tree():
         flow = os.path.basename(_v(row.get('FlowchartFileName', byml.Val(byml.T_STR, '')))).split('.')[0]
         entry = _v(row.get('EntryPointName', byml.Val(byml.T_STR, '')))
@@ -108,7 +108,7 @@ def build_lists(rf, romfs, log=None):
     events.sort()
     bgm, se, msgs = {}, {}, {}
     templates, actors = {}, {}
-    files = sorted(glob.glob(os.path.join(romfs, 'Event', 'EventFlow', '*.bfevfl.zs')))
+    files = sorted(glob.glob(os.path.join(glob.escape(romfs), 'Event', 'EventFlow', '*.bfevfl.zs')))
     for i, f in enumerate(files):
         if log and i % 200 == 0:
             log('[core] scanning flows for lists and templates: %d/%d' % (i, len(files)))
@@ -526,7 +526,7 @@ class Core:
         self._write('Event/EventFlow/%s.bfevfl.zs' % EVENT_NAME, b)
         # EventSetting row
         import glob
-        rs = sorted(glob.glob(os.path.join(self.romfs, 'RSDB', 'EventSetting.Product.*.rstbl.byml.zs')))[-1]
+        rs = sorted(glob.glob(os.path.join(glob.escape(self.romfs), 'RSDB', 'EventSetting.Product.*.rstbl.byml.zs')))[-1]
         rel = os.path.relpath(rs, self.romfs).replace(os.sep, '/')
         raw = self.rf.read(rel)
         rows = byml.Byml(raw).tree()
@@ -565,7 +565,7 @@ class Core:
         # sorted the same way. v0.8.2 wrote none for DevTool and the event never started (Ack 100, nothing else);
         # a missing row being the reason is a guess until the next hello. NaviLockOnHint's row is all defaults
         # (no recorded camera, no terrain centre, no sub-flows), so it is copied as is.
-        ga = sorted(glob.glob(os.path.join(self.romfs, 'RSDB', 'GameAnalyzedEventInfo.Product.*.rstbl.byml.zs')))
+        ga = sorted(glob.glob(os.path.join(glob.escape(self.romfs), 'RSDB', 'GameAnalyzedEventInfo.Product.*.rstbl.byml.zs')))
         if ga:
             grel = os.path.relpath(ga[-1], self.romfs).replace(os.sep, '/')
             graw = self.rf.read(grel)

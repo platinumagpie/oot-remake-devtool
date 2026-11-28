@@ -54,7 +54,7 @@ import player  # noqa: E402
 import loadout  # noqa: E402
 import fog  # noqa: E402
 
-VERSION = '0.8.9'
+VERSION = '0.9.0'
 USER = os.path.join(HERE, 'user')
 SETTINGS = os.path.join(USER, 'settings.json')
 LOGFILE = os.path.join(USER, 'devtool.log')
@@ -296,7 +296,18 @@ class App:
             self._ask_folders(not self.build, not self.dump)
         self.data = lichii.data_dir(self.build)
         self.romfs = lichii.dump_romfs(self.dump) if self.dump else lichii.find_romfs()
-        self.main = os.path.join(self.dump, 'exefs', 'main') if self.dump else None
+        try:   # v0.9.0: a base\romfs without the flag list -> the update romfs beside it
+            r2 = gamedata.best_romfs(self.romfs)
+            if r2 != self.romfs:
+                self._romfs_note = 'romfs: %s has no GameDataList, using %s' % (self.romfs, r2)
+                self.romfs = r2
+                up = os.path.dirname(r2)   # its exefs is the update's main (the build that really runs)
+                if os.path.isfile(os.path.join(up, 'exefs', 'main')):
+                    self.dump = up
+                    self._romfs_note += ' (and its exefs)'
+        except Exception:
+            pass
+        self.main =os.path.join(self.dump, 'exefs', 'main') if self.dump else None
         try:
             self.bid = lichii.build_id(self.main)
         except Exception:
@@ -339,6 +350,26 @@ class App:
         return core.Core(self.romfs, os.path.join(self.data, 'load'), self.tid, self.log)
 
     def _load_gamedata(self):
+        try:
+            return self._load_gamedata2()
+        except Exception as e:   # v0.9.0: remembered, so the live tabs can say why they are not attached
+            self.defs_err = str(e)
+            raise
+
+    def _need_live(self):
+        """(v0.9.0) Why a live tab cannot act. It used to always say 'Connect first' even when connected:
+        the live attach waits for the flag list, and a failed flag list left it waiting forever."""
+        if not self.dbg:
+            return 'Connect first (with write access).'
+        if not self.defs:
+            err = getattr(self, 'defs_err', None)
+            return ('Connected, but the game flag list did not load, so live values cannot attach: %s' % err
+                    if err else 'Connected; the game flag list is still loading, try again in a few seconds.')
+        if not self.host:
+            return 'Connected read-only: this needs write access (Connect again with writes).'
+        return 'Connected; live values not attached yet: load a save in the game, then try again.'
+
+    def _load_gamedata2(self):
         if not self.romfs or not os.path.isdir(os.path.join(self.romfs, 'GameData')):
             # (v0.8.8) was "GameDataList not found under ...", which meant nothing to a first-time user
             raise FileNotFoundError(
@@ -361,6 +392,10 @@ class App:
 
     def _after_gamedata(self, r):
         self.defs, self.meta, self.names = r
+        self.defs_err = None
+        if getattr(self, '_romfs_note', None):
+            self.log(self._romfs_note)
+            self._romfs_note = None
         self.log('GameData: %d definitions (%s%s), %d names known'
                  % (len(self.defs), self.meta.get('file'), ' + DevTool Core entries' if self.meta.get('core') else '',
                     self.names.count()))
@@ -574,7 +609,9 @@ class App:
             self.chk_rows[src['name']].configure(text=checker.row_text(src, r),
                                                  foreground='#ff9f1a' if r and r['kind'] == 'new' else C['fg'])
         self.chk_lbl.configure(text=('read %s from %s' % (st['_read'], st['_file'])) +
-                               ('   ERROR: ' + st['_error'] if st['_error'] else ''))
+                               ('   ERROR: ' + st['_error'] if st['_error'] else
+                                '   (%s tray app not installed; optional)' % checker.TRAY_NAME
+                                if st.get('_missing') else ''))
         if first:
             self._fill_builds()      # the dropdown labels carry the tray app's tags
 
@@ -953,6 +990,10 @@ class App:
         if not self.dbg or 'main' not in self.modules:
             return None if quiet else self.status('Connect first (and load a save).', 'red')
         if not self.defs:
+            if getattr(self, 'defs_err', None):   # v0.9.0: the flag list failed; waiting would never end
+                msg = self._need_live()
+                self.info_lbl.configure(text=msg, foreground='#ff7b72')
+                return None if quiet else self.status(msg, 'red')
             self.root.after(1000, lambda: self.attach_live(quiet))
             return
 
@@ -1190,7 +1231,7 @@ class App:
         if self.flog_on:
             self.flog_stop()
         elif not self.live:
-            self.status('Connect first: the flag log reads the live game.', 'red')
+            self.status(self._need_live(), 'red')
         else:
             self.flog_start()
 
@@ -1449,7 +1490,7 @@ class App:
 
     def bm_add(self):
         if not self.live:
-            return self.status('Connect first.', 'red')
+            return self.status(self._need_live(), 'red')
         banc, loc, pos, yrad = self._link_place()
         if not banc or not isinstance(pos, tuple):
             return self.status("Link's map or position is not known yet.", 'red')
@@ -1692,7 +1733,7 @@ class App:
 
     def _pl_live(self, h):
         if not self.live or h not in self.live.by_hash:
-            self.status('Connect first: the Player tab works on the running game.', 'red')
+            self.status(self._need_live() if not self.live else 'This value is not in the live game tables.', 'red')
             return False
         if self.host is None:
             self.status('No write access (Connect found no fastmem arena).', 'red')
@@ -3110,7 +3151,7 @@ class App:
         """Route 1: the values each door (name route) or Farore's Wind (position route) writes, then
         Sequence_IsLoadingBanc. Whether setting IsLoadingBanc from outside starts the load is unconfirmed."""
         if not self.live or not self.live.host:
-            return self.status('Connect first (with write access).', 'red')
+            return self.status(self._need_live(), 'red')
         H = gamedata.mmh
 
         def w(name, v):
@@ -3157,7 +3198,7 @@ class App:
 
     def ms_reload(self, how):
         if not self.live:
-            return self.status('Connect first.', 'red')
+            return self.status(self._need_live(), 'red')
         banc = self.live.vals.get(gamedata.mmh('Sequence_CurrentBanc'))
         if not banc:
             return self.status('No current map known yet.', 'red')
@@ -3184,7 +3225,7 @@ class App:
 
     def ms_age(self):
         if not self.live or not self.live.host:
-            return self.status('Connect first (with write access).', 'red')
+            return self.status(self._need_live(), 'red')
         h = gamedata.mmh('Sequence_IsChildhood')
         cur = bool(self.live.vals.get(h))
         before = cur
@@ -3198,7 +3239,7 @@ class App:
         if self.route.get() == 'core':
             return self.core_send('time', hour, 'the clock at %02d:00 (Core sets whole hours only)' % hour)
         if not self.live or not self.live.host:
-            return self.status('Connect first (with write access).', 'red')
+            return self.status(self._need_live(), 'red')
         h = gamedata.mmh('World_CurrentDateTime')
         cur = self.live.vals.get(h)
         if not isinstance(cur, int):
@@ -3623,7 +3664,7 @@ class App:
     def pt_infinite(self):
         if not self.live or not self.live.host:
             self.pt_inf.set(False)
-            return self.status('Connect first (with write access).', 'red')
+            return self.status(self._need_live(), 'red')
         names = ['PlayerStatus.MP'] + ['PouchData.%s.StockNum' % n for n in ('Item_DekuStick', 'Item_DekuNut', 'Item_DekuSeed', 'Item_Arrow_Normal', 'Item_Bomb', 'Item_Bombchu')]   # v0.8.3: was Item_Arrow (no such entry)
         H = gamedata.mmh
         if self.pt_inf.get():
@@ -3670,7 +3711,7 @@ class App:
         if pos is None:
             return self.status('X, Y, Z must be numbers.', 'red')
         if not self.live or not self.live.host:
-            return self.status('Connect first (with write access).', 'red')
+            return self.status(self._need_live(), 'red')
         route = self.tp_route.get()
         cur = self.live.vals.get(gamedata.mmh('Sequence_CurrentBanc'))
         banc = banc or cur
@@ -4029,7 +4070,7 @@ class App:
         """Write Arg0 then Cmd, wait for Ack (polled 10x a second). One clear message per outcome.
         done(ok) is called at the end when given."""
         if not self.live or not self.live.host:
-            return self.status('Connect first (with write access).', 'red')
+            return self.status(self._need_live(), 'red')
         st, nm = self._core_names()
         cmd = (st.get('cmds') or core.CMDS).get(cmd_key)
         if cmd is None:

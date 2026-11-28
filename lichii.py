@@ -124,7 +124,7 @@ def resolve_dump(path):
         return path
     for pat in (('updates', '*'), ('*', 'updates', '*'), ('*',), ('*', '*')):
         cands = []
-        for p in glob.glob(os.path.join(path, *pat)):
+        for p in glob.glob(os.path.join(glob.escape(path), *pat)):
             if os.path.isfile(os.path.join(p, 'exefs', 'main')):
                 try:
                     n = int(os.path.basename(p))
@@ -171,13 +171,13 @@ def data_dir_from_status(st):
 def find_dump(root=ZELDAOOT):
     """Folder holding exefs/ and romfs/ of the newest loose dump (update folders preferred)."""
     cands = []
-    for p in glob.glob(os.path.join(root, '*', 'updates', '*')):
+    for p in glob.glob(os.path.join(glob.escape(root), '*', 'updates', '*')):
         if os.path.isdir(os.path.join(p, 'exefs')):
             try:
                 cands.append((1, int(os.path.basename(p)), p))
             except ValueError:
                 cands.append((1, 0, p))
-    for p in glob.glob(os.path.join(root, '*')):
+    for p in glob.glob(os.path.join(glob.escape(root), '*')):
         if os.path.isdir(os.path.join(p, 'exefs')) and os.path.isdir(os.path.join(p, 'romfs')):
             cands.append((0, 0, p))
     cands.sort()
@@ -229,7 +229,7 @@ def title_id(npdm_path):
 
 
 def save_dirs(data, tid=TITLE_ID):
-    return sorted(glob.glob(os.path.join(data, 'nand', 'user', 'save', '0000000000000000', '*', tid)))
+    return sorted(glob.glob(os.path.join(glob.escape(data), 'nand', 'user', 'save', '0000000000000000', '*', tid)))
 
 
 def log_path(data):

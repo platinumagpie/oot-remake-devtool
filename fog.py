@@ -139,7 +139,7 @@ class GameFiles:
                 if b[:2] == b'YB':
                     self._add(n, b, p)
         for pat in LOOSE:
-            for f in sorted(glob.glob(os.path.join(romfs, *pat.split('/')))):
+            for f in sorted(glob.glob(os.path.join(glob.escape(romfs), *pat.split('/')))):
                 rel = os.path.relpath(f, romfs).replace(os.sep, '/')
                 self._add(rel, open(f, 'rb').read(), None)
 

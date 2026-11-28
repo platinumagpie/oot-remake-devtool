@@ -70,7 +70,7 @@ class Restbl:
 
 
 def find_restbl(romfs):
-    c = sorted(glob.glob(os.path.join(romfs, RESTBL_GLOB)))
+    c = sorted(glob.glob(os.path.join(glob.escape(romfs), RESTBL_GLOB)))
     return os.path.relpath(c[-1], romfs).replace(os.sep, '/') if c else None
 
 

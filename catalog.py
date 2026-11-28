@@ -28,7 +28,7 @@ def _v(x):
 
 
 def _rsdb(rf, romfs, name):
-    c = sorted(glob.glob(os.path.join(romfs, 'RSDB', name + '.Product.*.rstbl.byml.zs')))
+    c = sorted(glob.glob(os.path.join(glob.escape(romfs), 'RSDB', name + '.Product.*.rstbl.byml.zs')))
     if not c:
         return []
     return _v(byml.Byml(rf.read(os.path.relpath(c[-1], romfs))).tree())
@@ -46,7 +46,7 @@ def load(tool_dir, build_id):
 def event_api(rf, romfs, progress=None):
     import collections
     import evfl
-    files = sorted(glob.glob(os.path.join(romfs, 'Event', 'EventFlow', '*.bfevfl.zs')))
+    files = sorted(glob.glob(os.path.join(glob.escape(romfs), 'Event', 'EventFlow', '*.bfevfl.zs')))
     acts = collections.defaultdict(collections.Counter)
     qs = collections.defaultdict(collections.Counter)
     params = collections.defaultdict(set)
@@ -109,7 +109,7 @@ def build(romfs, tool_dir, build_id, progress=None, with_events=True):
                                       'components': os.path.basename(row.get('EventSettingComponentList', '')).split('.')[0]}
     say('AI node types')
     nodes = []
-    c = glob.glob(os.path.join(romfs, 'AI', 'NodeDefinition', 'Node.Product.*.aidefn.byml.zs'))
+    c = glob.glob(os.path.join(glob.escape(romfs), 'AI', 'NodeDefinition', 'Node.Product.*.aidefn.byml.zs'))
     if c:
         nodes = sorted(_v(byml.Byml(rf.read(os.path.relpath(sorted(c)[-1], romfs))).tree()).keys())
     cat = {'version': 1, 'build_id': build_id, 'built': time.strftime('%Y-%m-%d %H:%M'),

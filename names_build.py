@@ -57,12 +57,12 @@ def harvest(blob, out):
 def extra_candidates():
     """Candidate names from data/name_lists/*.txt and user/dump/main_*_strings.txt."""
     out = set()
-    for p in glob.glob(os.path.join(HERE, 'data', 'name_lists', '*.txt')):
+    for p in glob.glob(os.path.join(glob.escape(HERE), 'data', 'name_lists', '*.txt')):
         for line in open(p, encoding='utf-8', errors='replace'):
             line = line.strip()
             if line and not line.startswith('#') and '*' not in line:
                 out.add(line)
-    for p in glob.glob(os.path.join(HERE, 'user', 'dump', 'main_*_strings.txt')):
+    for p in glob.glob(os.path.join(glob.escape(HERE), 'user', 'dump', 'main_*_strings.txt')):
         for line in open(p, encoding='utf-8', errors='replace'):
             if line.startswith('#') or '\t' not in line:
                 continue

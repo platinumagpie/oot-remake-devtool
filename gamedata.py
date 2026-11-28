@@ -155,10 +155,57 @@ class RomFS:
         return self.decompress(b, p) if p.endswith('.zs') else b
 
 
+def _gdl_in(romfs):
+    """GameDataList files in one romfs folder, newest product number last."""
+    def num(p):
+        try:
+            return int(os.path.basename(p).split('.')[2])
+        except (IndexError, ValueError):
+            return -1
+    return sorted(glob.glob(os.path.join(glob.escape(romfs), 'GameData', 'GameDataList.Product.*.byml.zs')), key=num)
+
+
+def nearby_romfs(romfs):
+    """(v0.9.0) romfs folders next to this one. A dump split as <game>\\base\\romfs + <game>\\update\\romfs
+    (or updates\\<ver>\\romfs) has the flag list only in the update part; the tool used to look in base only."""
+    out, seen = [], set()
+    if not romfs:
+        return out
+    anc = os.path.dirname(os.path.abspath(romfs))
+    for _ in range(2):              # the dump folder, then the game folder above it
+        anc = os.path.dirname(anc)
+        for pat in ('romfs', os.path.join('*', 'romfs'), os.path.join('*', '*', 'romfs')):
+            for p in sorted(glob.glob(os.path.join(glob.escape(anc), pat))):
+                k = os.path.normcase(os.path.abspath(p))
+                if os.path.isdir(p) and k not in seen and k != os.path.normcase(os.path.abspath(romfs)):
+                    seen.add(k)
+                    out.append(p)
+    return out
+
+
+def best_romfs(romfs):
+    """The romfs to use: this one if it has the GameDataList, else a complete nearby romfs (with the zstd
+    dictionaries) that has one, else this one unchanged."""
+    if not romfs or _gdl_in(romfs):
+        return romfs
+    for p in nearby_romfs(romfs):
+        if _gdl_in(p) and os.path.isfile(os.path.join(p, 'Pack', 'ZsDic.pack.zs')):
+            return p
+    return romfs
+
+
 def find_gamedatalist(romfs):
-    c = sorted(glob.glob(os.path.join(romfs, 'GameData', 'GameDataList.Product.*.byml.zs')))
+    c = _gdl_in(romfs)
     if not c:
-        raise FileNotFoundError('GameDataList not found under ' + romfs)
+        for p in nearby_romfs(romfs):
+            c = _gdl_in(p)
+            if c:
+                break
+    if not c:
+        raise FileNotFoundError(
+            'the game flag list (GameData\\GameDataList.Product.*.byml.zs) is not in %s or any romfs next to it. '
+            'It ships in the game UPDATE (v1.0.1 / 131072), not the base game: dump the update too, then '
+            'Session tab -> "Change folders" and pick the update folder (the one with exefs and romfs).' % romfs)
     return c[-1]
 
 
