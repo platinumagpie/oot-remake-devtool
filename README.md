@@ -1,4 +1,4 @@
-# OoT Dev Tool v0.8.8
+# OoT Dev Tool v0.8.9
 
 A developer panel for the Ocarina of Time remake running in Lichii. It's built to survive Lichii updates: it only uses interfaces that every Lichii build has.
 
@@ -281,6 +281,8 @@ If a future build breaks one of these, the self-test names the failing channel.
 
 ## Troubleshooting
 
+- **"GameDataList not found" / no catalog_*.json / nothing reads** (clearer in v0.8.9). The GameDataList is the game's list of every flag and saved value, at `romfs/GameData/GameDataList.Product.*.byml.zs` in your dump. The Session tab's *Game dump* row must point at the unpacked game folder with `exefs` and a complete `romfs` inside; use **Change folders** if not. v0.8.9 also uses the base game's `romfs` when the update folder has none, and says why it skipped the catalog.
+- **Fritchii** (v0.8.9): `fritchii.exe` is detected as a build and as the running emulator (its `lichii.exe` is only a launcher), and `%APPDATA%/fritchii` is read for the log and saves.
 - **Connect says "writes unavailable: no "Module main loaded at" line"** (fixed in v0.8.8). Newer Lichii builds keep their data in `%APPDATA%\lichii`, older ones in `%APPDATA%\eden`. v0.8.7 always read `eden`, so on a PC with both folders it read an old log. v0.8.8 asks the running Lichii which folder it uses. Check that the Session tab's *Lichii data* and *Save folder* rows point at `...\Roaming\lichii` after Connect.
 - **The Warp, Items or Loadout lists are empty / searching finds nothing.** The game catalog hasn't been built yet. It is generated from your own dump and is not part of the download. Since v0.8.7 it builds itself on the first start (about a minute); otherwise click **Rebuild game catalog** on the Session tab. If it still fails, the Session tab must show your dump folder (Detected -> dump); if it says none, use **Change folders**.
 - **Flags show as `#XXXXXXXX` instead of names.** `names.tsv` isn't built yet: Session tab -> **Rebuild flag names** (a few minutes).

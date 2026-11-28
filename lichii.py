@@ -35,13 +35,25 @@ ARCHIVE = os.path.join(DESKTOP, 'ARCHIVE')
 FRIZTI_DIR = os.path.join(ZELDAOOT, 'Lichii Frizti')  # the default launch build
 
 
+EXES = ('lichii.exe', 'fritchii.exe')   # Fritchii (Frizti's fork) runs as fritchii.exe; its lichii.exe is a small launcher
+
+
+def build_exe(folder):
+    """The exe to launch in a build folder (lichii.exe, else fritchii.exe); None if neither."""
+    for n in EXES:
+        p = os.path.join(folder, n)
+        if os.path.isfile(p):
+            return p
+    return None
+
+
 def find_builds(root=ZELDAOOT):
     """[(number, folder)] for every Lichii build folder in root (any name), newest lichii.exe last."""
     out = []
     for d in os.listdir(root):
         p = os.path.join(root, d)
-        exe = os.path.join(p, 'lichii.exe')
-        if os.path.isfile(exe):
+        exe = build_exe(p)
+        if exe:
             m = re.search(r'(\d+)\s*$', d)
             out.append((os.path.getmtime(exe), int(m.group(1)) if m else -1, p))
     out.sort()
@@ -64,8 +76,8 @@ def all_builds(roots=(ZELDAOOT,), depth=3):
             if lvl >= depth:
                 dirs[:] = []
             dirs[:] = [d for d in dirs if not d.startswith('.') and d.lower() not in ('user', 'shader', 'nand', 'sdmc', 'load')]
-            if 'lichii.exe' in files:
-                exe = os.path.join(cur, 'lichii.exe')
+            exe = build_exe(cur)
+            if exe:
                 try:
                     mt = os.path.getmtime(exe)
                 except OSError:
@@ -101,7 +113,7 @@ def resolve_lichii(path):
         return None
     if os.path.isfile(path) and path.lower().endswith('.exe'):
         path = os.path.dirname(path)
-    return path if os.path.isfile(os.path.join(path, 'lichii.exe')) else None
+    return path if build_exe(path) else None
 
 
 def resolve_dump(path):
@@ -130,7 +142,7 @@ def data_dir(build=None):
     # Newer Lichii builds keep their data in %APPDATA%\lichii, older ones in %APPDATA%\eden.
     # Both can exist side by side: use the one whose log was written most recently.
     root = os.environ.get('APPDATA', os.path.expanduser('~'))
-    cands = [os.path.join(root, n) for n in ('lichii', 'eden')]
+    cands = [os.path.join(root, n) for n in ('lichii', 'fritchii', 'eden')]
     have = [d for d in cands if os.path.isdir(d)]
     if not have:
         return cands[0]
@@ -170,6 +182,23 @@ def find_dump(root=ZELDAOOT):
             cands.append((0, 0, p))
     cands.sort()
     return cands[-1][2] if cands else None
+
+
+def dump_romfs(dump):
+    """(v0.8.8) romfs for a dump folder: its own, else the nearest one above it (an update folder dumped
+    without romfs sits under the base game, whose romfs then holds the files)."""
+    d = dump
+    for _ in range(4):
+        if not d:
+            break
+        p = os.path.join(d, 'romfs')
+        if os.path.isdir(p):
+            return p
+        up = os.path.dirname(d)
+        if up == d:
+            break
+        d = up
+    return os.path.join(dump, 'romfs') if dump else None
 
 
 def find_romfs(root=ZELDAOOT):
@@ -259,26 +288,28 @@ def lichii_pids():
     if not IS_WIN:
         return []
     try:
-        out = subprocess.run(['tasklist', '/FI', 'IMAGENAME eq lichii.exe', '/FO', 'CSV', '/NH'],
+        out = subprocess.run(['tasklist', '/FO', 'CSV', '/NH'],
                              capture_output=True, text=True, creationflags=NOWIN).stdout
     except Exception:
         return []
     pids = []
     for line in out.splitlines():
         parts = [p.strip('"') for p in line.split('","')]
-        if len(parts) > 1 and parts[0].lower().strip('"') == 'lichii.exe':
+        name = parts[0].lower().strip('"') if parts else ''
+        if len(parts) > 1 and name in EXES:
             try:
-                pids.append(int(parts[1]))
+                # fritchii.exe first: on Fritchii the lichii.exe process is only the launcher
+                pids.append((EXES.index(name) == 0, int(parts[1])))
             except ValueError:
                 pass
-    return pids
+    return [pid for _l, pid in sorted(pids)]
 
 
 def launch(build, game_main, port=DEFAULT_PORT):
     """Start Lichii on the loose dump with the debug server on 127.0.0.1:port."""
     env = dict(os.environ)
     env['EDEN_NX2_DEBUG_SERVER'] = '127.0.0.1:%d' % port
-    exe = os.path.join(build, 'lichii.exe')
+    exe = build_exe(build) or os.path.join(build, 'lichii.exe')
     return subprocess.Popen([exe, '-g', game_main], cwd=build, env=env)
 
 

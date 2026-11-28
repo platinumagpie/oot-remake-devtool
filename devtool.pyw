@@ -54,7 +54,7 @@ import player  # noqa: E402
 import loadout  # noqa: E402
 import fog  # noqa: E402
 
-VERSION = '0.8.8'
+VERSION = '0.8.9'
 USER = os.path.join(HERE, 'user')
 SETTINGS = os.path.join(USER, 'settings.json')
 LOGFILE = os.path.join(USER, 'devtool.log')
@@ -295,7 +295,7 @@ class App:
         if not self.build or not self.dump:
             self._ask_folders(not self.build, not self.dump)
         self.data = lichii.data_dir(self.build)
-        self.romfs = os.path.join(self.dump, 'romfs') if self.dump else lichii.find_romfs()
+        self.romfs = lichii.dump_romfs(self.dump) if self.dump else lichii.find_romfs()
         self.main = os.path.join(self.dump, 'exefs', 'main') if self.dump else None
         try:
             self.bid = lichii.build_id(self.main)
@@ -307,14 +307,14 @@ class App:
     def _ask_folders(self, need_build=True, need_dump=True):
         """First run on a new PC: ask where Lichii and the unpacked game are, remember it."""
         if need_build:
-            messagebox.showinfo('OoT Dev Tool - setup', 'Pick your Lichii folder\n(the folder that has lichii.exe in it).')
-            p = filedialog.askdirectory(title='Pick your Lichii folder (the one with lichii.exe)')
+            messagebox.showinfo('OoT Dev Tool - setup', 'Pick your Lichii folder\n(the folder that has lichii.exe or fritchii.exe in it).')
+            p = filedialog.askdirectory(title='Pick your Lichii folder (the one with lichii.exe or fritchii.exe)')
             b = lichii.resolve_lichii(p)
             if b:
                 self.build = b
                 self.settings['lichii_dir'] = b
             elif p:
-                messagebox.showerror('OoT Dev Tool', 'No lichii.exe in that folder. You can set it later with '
+                messagebox.showerror('OoT Dev Tool', 'No lichii.exe or fritchii.exe in that folder. You can set it later with '
                                      '"Change folders" on the Session tab.')
         if need_dump:
             messagebox.showinfo('OoT Dev Tool - setup', 'Pick your UNPACKED game folder\n(the OoT_dump folder '
@@ -339,6 +339,12 @@ class App:
         return core.Core(self.romfs, os.path.join(self.data, 'load'), self.tid, self.log)
 
     def _load_gamedata(self):
+        if not self.romfs or not os.path.isdir(os.path.join(self.romfs, 'GameData')):
+            # (v0.8.8) was "GameDataList not found under ...", which meant nothing to a first-time user
+            raise FileNotFoundError(
+                'your dump has no romfs%sGameData folder (looked in %s), so the tool cannot read the game flag list '
+                '(GameDataList) or build the catalog. Session tab -> "Change folders" and pick the unpacked game '
+                'folder that has exefs and a complete romfs inside.' % (os.sep, self.romfs or 'no romfs found'))
         alt = None
         try:   # v0.6: with the Core mod's GameDataList part built and enabled, the game has DevTool.* records too
             if core.MOD_NAME not in mods.disabled(self.data):
@@ -368,6 +374,13 @@ class App:
         to the first person who downloaded the tool. So: build the catalog by itself on first start, and say what
         to click for the names."""
         if not self.romfs or not os.path.isdir(self.romfs) or not self.bid or self.bid.startswith('?'):
+            # (v0.8.8) say why instead of skipping silently: a friend saw no catalog and no message
+            why = ('no romfs folder found in your dump (%s)' % (self.romfs or 'none')
+                   if not self.romfs or not os.path.isdir(self.romfs)
+                   else 'the game build ID is unknown (no exefs\\main in the dump folder)')
+            self.log('First run: cannot build the game catalog: %s. Session tab -> "Change folders" and pick the '
+                     'unpacked game folder (the one with exefs and romfs inside).' % why)
+            self.status('No game catalog: %s. Use "Change folders" on the Session tab.' % why, 'red')
             return
         cat = os.path.join(HERE, 'data', 'catalog_%s.json' % self.bid[:16])
         names = os.path.join(HERE, 'names.tsv')
@@ -598,7 +611,7 @@ class App:
             return None, 'needs Windows'
         if 'main' not in mods:
             return None, 'no "Module main loaded at" line in %s' % lichii.log_path(self.data)
-        note = 'lichii.exe is not running'
+        note = 'lichii.exe / fritchii.exe is not running'
         for pid in lichii.lichii_pids():
             try:
                 h = lichii.HostMemory(pid)
