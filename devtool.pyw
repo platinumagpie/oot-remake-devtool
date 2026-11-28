@@ -54,7 +54,7 @@ import player  # noqa: E402
 import loadout  # noqa: E402
 import fog  # noqa: E402
 
-VERSION = '0.8.7'
+VERSION = '0.8.8'
 USER = os.path.join(HERE, 'user')
 SETTINGS = os.path.join(USER, 'settings.json')
 LOGFILE = os.path.join(USER, 'devtool.log')
@@ -525,15 +525,21 @@ class App:
         self.build = self.builds[i]['path']
         self.settings['lichii_dir'] = self.build
         self._save_settings()
-        self.data = lichii.data_dir(self.build)
+        self._set_data(lichii.data_dir(self.build))
+        self.status('Launch build: %s (remembered in user\\settings.json)' % self.build, 'blue')
+
+    def _set_data(self, d):
+        """Point the tool at a Lichii data folder (log + saves) and refresh the info rows."""
+        self.data = d
         self.saves = lichii.save_dirs(self.data, self.tid)
         for k, v in (('Lichii data', self.data), ('Save folder', self.saves[0] if self.saves else 'not found yet')):
-            e = self.info_rows[k]
+            e = self.info_rows.get(k)
+            if e is None:
+                continue
             e.configure(state='normal')
             e.delete(0, 'end')
             e.insert(0, v)
             e.configure(state='readonly')
-        self.status('Launch build: %s (remembered in user\\settings.json)' % self.build, 'blue')
 
     def _builds_tick(self, force=False):
         """Every minute: re-read the Lichii Builds tray app's state.json (v0.8.6; no GitHub, no downloads)."""
@@ -583,8 +589,9 @@ class App:
     def _connect_reads(self):
         dbg = lichii.DebugClient(int(self.port.get()))
         st = dbg.status()
-        mods = lichii.read_modules(self.data)
-        return dbg, st, mods
+        data = lichii.data_dir_from_status(st) or self.data   # the folder the running Lichii really uses
+        mods = lichii.read_modules(data)
+        return dbg, st, mods, data
 
     def _connect_writes(self, dbg, mods):
         if not lichii.IS_WIN:
@@ -607,7 +614,10 @@ class App:
         self.conn_lbl.configure(text='Connecting...', foreground='blue')
 
         def done_reads(r):
-            self.dbg, st, self.modules = r
+            self.dbg, st, self.modules, data = r
+            if os.path.normcase(data) != os.path.normcase(self.data):
+                self.log('Lichii reports its data folder as %s (was %s); using it.' % (data, self.data))
+                self._set_data(data)
             self.sess.delete('1.0', 'end')
             self.sess.insert('end', 'Debug server: %s\n\n' % json.dumps(st, indent=1))
             for k, (b, s) in sorted(self.modules.items(), key=lambda x: x[1][0]):
@@ -651,7 +661,7 @@ class App:
             if not ok('debug server status', lambda: '(%s, build %s)' % (dbg.status().get('title'), dbg.status().get('build'))):
                 rep.append('      -> launch Lichii from this tool (debug server env) and load into the game')
                 return '\n'.join(rep)
-            mods = lichii.read_modules(self.data)
+            mods = lichii.read_modules(lichii.data_dir_from_status(dbg.status()) or self.data)
             ok('module bases in log', lambda: ', '.join('%s=%#x' % (k, v[0]) for k, v in mods.items()) or 1 / 0)
             if 'main' in mods:
                 base, size = mods['main']

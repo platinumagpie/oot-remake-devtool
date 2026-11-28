@@ -1,4 +1,4 @@
-# OoT Dev Tool v0.8.7
+# OoT Dev Tool v0.8.8
 
 A developer panel for the Ocarina of Time remake running in Lichii. It's built to survive Lichii updates: it only uses interfaces that every Lichii build has.
 
@@ -41,7 +41,7 @@ Both are keyed to your game version (build ID). After a game update, click both 
 ## Tabs
 
 **Session**
-- **Lichii build** (v0.5.9; v0.8.6: installed builds only): a dropdown of every folder under `ZELDAOOT` (3 levels deep) that holds `lichii.exe`, newest first: normally `Lichii Frizti` and `Other builds\Lichii Main`. `Desktop\ARCHIVE` is not scanned, so archived builds are not launch choices; a remembered build that sits in ARCHIVE falls back to the default. `ZELDAOOT\Lichii Frizti` is the default and is marked "default"; each entry shows its tag from the Lichii Builds tray app (`[frizti-v3]`, `[build-117]`). The choice is remembered in `user\settings.json` (`lichii_dir`). Launch, the debug server, Connect and the save folder follow the picked build (a portable `user` folder beside the exe is used when there is one, else `%APPDATA%\eden`).
+- **Lichii build** (v0.5.9; v0.8.6: installed builds only): a dropdown of every folder under `ZELDAOOT` (3 levels deep) that holds `lichii.exe`, newest first: normally `Lichii Frizti` and `Other builds\Lichii Main`. `Desktop\ARCHIVE` is not scanned, so archived builds are not launch choices; a remembered build that sits in ARCHIVE falls back to the default. `ZELDAOOT\Lichii Frizti` is the default and is marked "default"; each entry shows its tag from the Lichii Builds tray app (`[frizti-v3]`, `[build-117]`). The choice is remembered in `user\settings.json` (`lichii_dir`). Launch, the debug server, Connect and the save folder follow the picked build (a portable `user` folder beside the exe is used when there is one, else `%APPDATA%\lichii` or `%APPDATA%\eden`, whichever has the newer log; v0.8.8: on Connect the tool switches to the data folder the running Lichii reports through its debug server).
 - Also finds the loose dump, the title and build IDs, and your save folder.
 - **Launch Lichii (debug server on)**: starts the picked build on the loose dump with `EDEN_NX2_DEBUG_SERVER=127.0.0.1:6545`.
 - **Lichii builds** (v0.8.6, read-only): your tray app **Lichii Builds** (`Desktop\lichii-checker\LichiiChecker`) is the only thing that downloads or installs Lichii builds. It keeps Frizti in `ZELDAOOT\Lichii Frizti`, Main in `ZELDAOOT\Other builds\Lichii Main`, and moves old builds to `Desktop\ARCHIVE\Lichii`.
@@ -281,6 +281,7 @@ If a future build breaks one of these, the self-test names the failing channel.
 
 ## Troubleshooting
 
+- **Connect says "writes unavailable: no "Module main loaded at" line"** (fixed in v0.8.8). Newer Lichii builds keep their data in `%APPDATA%\lichii`, older ones in `%APPDATA%\eden`. v0.8.7 always read `eden`, so on a PC with both folders it read an old log. v0.8.8 asks the running Lichii which folder it uses. Check that the Session tab's *Lichii data* and *Save folder* rows point at `...\Roaming\lichii` after Connect.
 - **The Warp, Items or Loadout lists are empty / searching finds nothing.** The game catalog hasn't been built yet. It is generated from your own dump and is not part of the download. Since v0.8.7 it builds itself on the first start (about a minute); otherwise click **Rebuild game catalog** on the Session tab. If it still fails, the Session tab must show your dump folder (Detected -> dump); if it says none, use **Change folders**.
 - **Flags show as `#XXXXXXXX` instead of names.** `names.tsv` isn't built yet: Session tab -> **Rebuild flag names** (a few minutes).
 - **"Missing Python package zstandard".** Run the pip line under "Install and first run", or click **Install missing packages**, then restart the tool.

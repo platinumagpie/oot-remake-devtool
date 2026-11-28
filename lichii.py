@@ -127,7 +127,33 @@ def resolve_dump(path):
 def data_dir(build=None):
     if build and os.path.isdir(os.path.join(build, 'user')):
         return os.path.join(build, 'user')
-    return os.path.join(os.environ.get('APPDATA', os.path.expanduser('~')), 'eden')
+    # Newer Lichii builds keep their data in %APPDATA%\lichii, older ones in %APPDATA%\eden.
+    # Both can exist side by side: use the one whose log was written most recently.
+    root = os.environ.get('APPDATA', os.path.expanduser('~'))
+    cands = [os.path.join(root, n) for n in ('lichii', 'eden')]
+    have = [d for d in cands if os.path.isdir(d)]
+    if not have:
+        return cands[0]
+
+    def stamp(d):
+        try:
+            return os.path.getmtime(log_path(d))
+        except OSError:
+            return 0
+    return max(have, key=stamp)
+
+
+def data_dir_from_status(st):
+    """Data folder the running Lichii reports (its debug server dump_dir sits at <data>\\log\\debug-server)."""
+    d = (st or {}).get('dump_dir') if isinstance(st, dict) else None
+    if not d:
+        return None
+    d = os.path.normpath(d)
+    if os.path.basename(d).lower() == 'debug-server':
+        d = os.path.dirname(d)
+    if os.path.basename(d).lower() == 'log':
+        d = os.path.dirname(d)
+    return d if os.path.isdir(os.path.join(d, 'log')) else None
 
 
 def find_dump(root=ZELDAOOT):
