@@ -203,9 +203,9 @@ def find_gamedatalist(romfs):
                 break
     if not c:
         raise FileNotFoundError(
-            'the game flag list (GameData\\GameDataList.Product.*.byml.zs) is not in %s or any romfs next to it. '
-            'It ships in the game UPDATE (v1.0.1 / 131072), not the base game: dump the update too, then '
-            'Session tab -> "Change folders" and pick the update folder (the one with exefs and romfs).' % romfs)
+            'the game flag list (GameData\\GameDataList.Product.*.byml.zs) is not in %s. Session tab -> '
+            '"Change folders" and pick the unpacked game folder (the one with exefs and a complete romfs inside).'
+            % romfs)
     return c[-1]
 
 
