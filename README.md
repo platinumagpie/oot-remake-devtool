@@ -1,4 +1,4 @@
-# OoT Dev Tool v0.9.0
+# OoT Dev Tool v0.9.1
 
 A developer panel for the Ocarina of Time remake running in Lichii. It's built to survive Lichii updates: it only uses interfaces that every Lichii build has.
 
@@ -282,6 +282,7 @@ If a future build breaks one of these, the self-test names the failing channel.
 ## Troubleshooting
 
 - **"GameDataList not found" / no catalog_*.json / nothing reads** (clearer in v0.8.9). The GameDataList is the game's list of every flag and saved value, at `romfs/GameData/GameDataList.Product.*.byml.zs` in your dump. The Session tab's *Game dump* row must point at the unpacked game folder with `exefs` and a complete `romfs` inside; use **Change folders** if not. v0.8.9 also uses the base game's `romfs` when the update folder has none, and says why it skipped the catalog.
+- **Any game build** (v0.9.1). Live values need one build-specific address, the GameData manager pointer. On a build the tool has not checked, it now searches main for it once (only a manager whose tables match the GameDataList counts exactly is accepted), remembers it in `user/builds_found.json`, and shows an *unchecked build* warning. Report anything odd on such a build.
 - **Dump folders with [brackets] in the name** (fixed in v0.9.0). A dump at `...[0400486024DEC000][v131072]\...` made every file search fail (Python's glob read the brackets as a pattern): no flag list, 0 PouchActorInfo rows, and the live tabs said *Connect first* while connected. v0.9.0 escapes the folder names, and the live tabs now say the real reason they cannot act. A missing Lichii Builds tray app is shown as optional instead of an error.
 - **Fritchii** (v0.8.9): `fritchii.exe` is detected as a build and as the running emulator (its `lichii.exe` is only a launcher), and `%APPDATA%/fritchii` is read for the log and saves.
 - **Connect says "writes unavailable: no "Module main loaded at" line"** (fixed in v0.8.8). Newer Lichii builds keep their data in `%APPDATA%\lichii`, older ones in `%APPDATA%\eden`. v0.8.7 always read `eden`, so on a PC with both folders it read an old log. v0.8.8 asks the running Lichii which folder it uses. Check that the Session tab's *Lichii data* and *Save folder* rows point at `...\Roaming\lichii` after Connect.

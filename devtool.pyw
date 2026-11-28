@@ -54,7 +54,7 @@ import player  # noqa: E402
 import loadout  # noqa: E402
 import fog  # noqa: E402
 
-VERSION = '0.9.0'
+VERSION = '0.9.1'
 USER = os.path.join(HERE, 'user')
 SETTINGS = os.path.join(USER, 'settings.json')
 LOGFILE = os.path.join(USER, 'devtool.log')
@@ -730,7 +730,7 @@ class App:
                     ok('host write path (fastmem)', wr)
             if 'main' in mods and self.defs:
                 def lg():
-                    L = gdlive.LiveGameData(dbg, None, mods['main'][0], self.bid, self.defs).attach()
+                    L = gdlive.LiveGameData(dbg, getattr(self, 'host', None), mods['main'][0], self.bid, self.defs).attach()
                     return '%d values in %d types%s' % (len(L.entries), len(L.tables), ''.join(
                         '; %s: %s' % kv for kv in L.problems.items()))
                 ok('live GameData', lg)
@@ -1017,6 +1017,12 @@ class App:
                 'Writes OK.' if self.host else 'Read-only (no write access).'))
             if bad:
                 self.log('Live GameData: not live: ' + bad)
+            if live.build.get('auto'):   # v0.9.1: a build nobody has checked; the pointer was found by searching
+                self.log('WARNING: game build %s is not a checked build. The flag manager was found by searching '
+                         '(main+%#x) and every table matched the flag list, so values should be right, but this '
+                         'build has not been tested: report anything odd.' % (self.bid[:16], live.build['sinstance']))
+                self.status('Unchecked game build %s: live values found by searching. Should work; report anything '
+                            'odd.' % self.bid[:16], '#ff9f1a')
             self.flog_start(auto=True)
             self._update_info()
             self.warp_fill()

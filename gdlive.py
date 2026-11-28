@@ -9,6 +9,8 @@ How the game keeps them (found Nov 2026 from the v0.4.1 probe and the code of ma
   A record is a small object: +0x00 vtable, +0x08 reset type, then default value, live value and
   a second copy (the value as of the last load/save). Writing the live value is what the game sees.
 """
+import json
+import os
 import struct
 import threading
 import time
@@ -52,6 +54,41 @@ BUILDS = {
     },
 }
 LIVE_TYPES = [t for t in TYPE_ORDER if t in LAYOUT]
+
+# (v0.9.1) Other builds: the manager pointer is searched for once, then remembered per build in this file.
+FOUND_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'user', 'builds_found.json')
+SCAN_RADIUS = 0x800000        # main offsets searched around the known build's pointer (fast host reads)
+SCAN_RADIUS_SLOW = 0x100000   # the same over the debug server only (no write access: every read is a call)
+SCAN_END = 0x6000000          # pointers into main itself are not the (heap) manager
+
+
+def _load_found():
+    try:
+        d = json.load(open(FOUND_FILE, encoding='utf-8'))
+        return d if isinstance(d, dict) else {}
+    except Exception:
+        return {}
+
+
+def remember_build(build_id, off):
+    d = _load_found()
+    d[(build_id or '')[:16].upper()] = {'sinstance': off, 'found': time.strftime('%Y-%m-%d %H:%M')}
+    try:
+        os.makedirs(os.path.dirname(FOUND_FILE), exist_ok=True)
+        json.dump(d, open(FOUND_FILE, 'w', encoding='utf-8'), indent=1)
+    except OSError:
+        pass
+
+
+def build_info(build_id):
+    """The checked map for this build, else one found earlier by searching (marked auto), else None."""
+    k = (build_id or '')[:16].upper()
+    if k in BUILDS:
+        return BUILDS[k]
+    f = _load_found().get(k)
+    if f and isinstance(f.get('sinstance'), int):
+        return {'version': 'unchecked', 'sinstance': f['sinstance'], 'vtables': {}, 'auto': True}
+    return None
 
 
 class LiveError(Exception):
@@ -136,7 +173,8 @@ class LiveGameData:
 
     def __init__(self, dbg, host, main_base, build_id, defs):
         self.dbg, self.host, self.main_base = dbg, host, main_base
-        self.build = BUILDS.get((build_id or '')[:16].upper())
+        self.build_id = (build_id or '').upper()
+        self.build = build_info(build_id)
         self.defs = defs
         self.tables = {}       # type -> dict(ptr, count, size, offs, fmt, n)
         self.problems = {}     # type -> why it is not live
@@ -162,17 +200,74 @@ class LiveGameData:
         return struct.unpack('<Q', self._read(addr, 8))[0]
 
     # ------------------------------------------------------------ attach
-    def attach(self):
+    def _looks_like_mgr(self, p, want):
+        """want: [(table index k, record count)]. A manager whose tables hold exactly the GameDataList counts."""
+        if not p or p & 7 or self.main_base <= p < self.main_base + SCAN_END:
+            return False
+        try:
+            for k, n in want:
+                c = struct.unpack('<I', self._read(p + TABLE0 + TABLE_STRIDE * k + T_COUNT, 4))[0]
+                if c != n:
+                    return False
+        except Exception:
+            return False
+        return True
+
+    def find_sinstance(self, by_type, log=None):
+        """(v0.9.1) For a build that is not in BUILDS: look through main's data for the one pointer whose target
+        has a table per GameData type with exactly the record counts of the GameDataList. Nearest the known
+        build's offset first (the builds differ little). Returns the main offset or None."""
+        want = [(TYPE_ORDER.index(t), len(by_type[t])) for t in ('Bool', 'Int', 'Float', 'Enum', 'UInt')
+                if by_type.get(t)]
+        if len(want) < 3:
+            return None
+        ref = list(BUILDS.values())[0]['sinstance']
+        chunk = 0x10000
+        far = SCAN_RADIUS if self.host is not None else SCAN_RADIUS_SLOW
+        starts = sorted(range(max(0, ref - far) & ~(chunk - 1), ref + far, chunk), key=lambda s: abs(s - ref))
+        seen = set()
+        t0 = time.time()
+        for s in starts:
+            try:
+                blob = self._read(self.main_base + s, chunk)
+            except Exception:
+                continue
+            for i in range(0, chunk, 8):
+                p = struct.unpack_from('<Q', blob, i)[0]
+                if p in seen:
+                    continue
+                seen.add(p)
+                if self._looks_like_mgr(p, want):
+                    if log:
+                        log('Live GameData: manager pointer found at main+%#x (%d pointers checked, %.1f s)'
+                            % (s + i, len(seen), time.time() - t0))
+                    return s + i
+        return None
+
+    def attach(self, log=None):
+        by_type = {}
+        for h, d in self.defs.items():
+            by_type.setdefault(d.type, []).append(h)
+        if self.build and self.build.get('auto'):   # remembered from a search: still right? else search again
+            want = [(TYPE_ORDER.index(t), len(by_type[t])) for t in ('Bool', 'Int', 'Float') if by_type.get(t)]
+            try:
+                ok = self._looks_like_mgr(self._q(self.main_base + self.build['sinstance']), want)
+            except Exception:
+                ok = False
+            if not ok:
+                self.build = None
         if not self.build:
-            raise LiveError('this game build is not mapped yet (known: %s). Run the v0.4 probes on it and '
-                            'send me the report.' % ', '.join(BUILDS))
+            off = self.find_sinstance(by_type, log)
+            if off is None:
+                raise LiveError('this game build (%s) is not one the tool knows, and searching found no GameData '
+                                'manager. Load a save in the game (the manager exists only then), then Connect '
+                                'again.' % (self.build_id[:16] or '?'))
+            self.build = {'version': 'unchecked', 'sinstance': off, 'vtables': {}, 'auto': True}
+            remember_build(self.build_id, off)
         self.mgr = self._q(self.main_base + self.build['sinstance'])
         if not self.mgr or self.mgr & 7:
             raise LiveError('GameData manager pointer is %#x: the game has not set it up yet. Load a save, '
                             'then try again.' % self.mgr)
-        by_type = {}
-        for h, d in self.defs.items():
-            by_type.setdefault(d.type, []).append(h)
         self.tables, self.problems, self.entries, self.by_hash, self.of_type = {}, {}, [], {}, {}
         for typ in LIVE_TYPES:
             hs = by_type.get(typ, [])
